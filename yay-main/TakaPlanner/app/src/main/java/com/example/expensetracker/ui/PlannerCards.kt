@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -30,10 +32,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.expensetracker.data.EntryEntity
 import com.example.expensetracker.data.VaultEntity
+import com.example.expensetracker.planner.dayEffect
+import com.example.expensetracker.planner.signedMinor
 import com.example.expensetracker.util.Fmt
 import java.time.LocalDate
 import kotlin.math.abs
@@ -87,7 +94,6 @@ fun AdaptiveMoneyText(
     isHero: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    // Automatically steps down font size slightly only if an amount exceeds 10+ characters so it NEVER wraps or clips
     val size = when {
         isHero && text.length > 12 -> 24.sp
         isHero && text.length > 9 -> 28.sp
@@ -110,7 +116,127 @@ fun AdaptiveMoneyText(
     )
 }
 
-// ---------------------------------------------------------------- stats (asymmetric 7:5 + 5:7 editorial ledger)
+@Composable
+fun LedgerEntryRow(
+    expense: EntryEntity,
+    limit: Long,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val tokens = LocalLedgerTokens.current
+    val effect = remember(expense.id, expense.amountMinor, expense.type, limit) {
+        expense.dayEffect(limit)
+    }
+    val details = remember(expense.type, effect) {
+        listOfNotNull(
+            expense.type.label,
+            if (effect != 0.0) (if (effect > 0) "+" else "") + Fmt.days(effect) + "d" else null
+        ).joinToString(" | ")
+    }
+    val signedText = remember(expense.signedMinor) { Fmt.signed(expense.signedMinor) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(tokens.surface, RoundedCornerShape(4.dp))
+            .border(1.dp, tokens.border, RoundedCornerShape(4.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = expense.note.ifBlank { expense.type.label },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = details,
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = signedText,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (expense.signedMinor < 0) tokens.negative else tokens.positive,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = Modifier.padding(end = 4.dp)
+        )
+        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Outlined.Edit, contentDescription = "Edit entry", tint = tokens.ink)
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Outlined.Delete, contentDescription = "Delete entry", tint = tokens.negative)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- today tab summary strip
+
+@Composable
+fun TodaySummaryStrip(state: UiState) {
+    val tokens = LocalLedgerTokens.current
+    val p = state.plan
+    val over = p.remainingToday < 0
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        LedgerPanel(
+            modifier = Modifier.weight(1f),
+            background = if (over) tokens.warningSurface else tokens.surfaceTint,
+            borderColor = if (over) tokens.negative else tokens.accentForest
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = if (over) "Today over by" else "Today left",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (over) tokens.negative else tokens.accentForest,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                AdaptiveMoneyText(
+                    text = Fmt.money(abs(p.remainingToday)),
+                    color = if (over) tokens.negative else tokens.ink,
+                    isHero = false
+                )
+            }
+        }
+        LedgerPanel(
+            modifier = Modifier.weight(1f),
+            background = if (p.balance < 0) tokens.warningSurface else tokens.surface,
+            borderColor = if (p.balance < 0) tokens.negative else tokens.border
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = "Total balance",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                AdaptiveMoneyText(
+                    text = Fmt.money(p.balance),
+                    color = if (p.balance < 0) tokens.negative else tokens.ink,
+                    isHero = false
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- deep dive stats
 
 @Composable
 fun StatsCard(state: UiState) {
@@ -119,7 +245,6 @@ fun StatsCard(state: UiState) {
     val over = p.remainingToday < 0
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Primary focal block: Left-aligned, flat tinted surface with hard 1dp border
         LedgerPanel(
             background = if (over) tokens.warningSurface else tokens.surfaceTint,
             borderColor = if (over) tokens.negative else tokens.accentForest
@@ -156,13 +281,12 @@ fun StatsCard(state: UiState) {
             }
         }
 
-        // Asymmetric 7:5 split — Main balance gets more room for larger numbers
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             StatTile(
-                label = "Main balance",
+                label = "Total balance",
                 value = Fmt.money(p.balance),
                 bad = p.balance < 0,
                 modifier = Modifier.weight(1.35f)
@@ -175,7 +299,6 @@ fun StatsCard(state: UiState) {
             )
         }
 
-        // Asymmetric 1.2:0.9:0.9 split — From tomorrow + Days left + After today
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -197,6 +320,24 @@ fun StatsCard(state: UiState) {
                 value = Fmt.days(max(p.daysLeft - 1, 0.0)),
                 bad = false,
                 modifier = Modifier.weight(0.83f)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatTile(
+                label = "Elapsed days",
+                value = Fmt.days(p.elapsedDays.toDouble()),
+                bad = false,
+                modifier = Modifier.weight(1f)
+            )
+            StatTile(
+                label = "Planned days",
+                value = Fmt.days(max(p.totalDays, 0.0)),
+                bad = false,
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -587,80 +728,136 @@ fun VaultCard(
     }
 }
 
-// ---------------------------------------------------------------- settings
+// ---------------------------------------------------------------- settings & exports
 
 @Composable
-fun SettingsCard(limit: Long, onLimit: (Long) -> Unit, onExport: (Uri) -> Unit, onImport: (Uri) -> Unit) {
+fun SettingsAndExportsCard(
+    state: UiState,
+    onLimit: (Long) -> Unit,
+    onExportJson: (Uri) -> Unit,
+    onImportJson: (Uri) -> Unit,
+    onExportAllPdf: () -> Unit,
+    onDeleteAll: () -> Unit
+) {
     val tokens = LocalLedgerTokens.current
-    var text by remember { mutableStateOf(Fmt.minorToInput(limit)) }
-    LaunchedEffect(limit) { text = Fmt.minorToInput(limit) }
+    var text by remember { mutableStateOf(Fmt.minorToInput(state.limit)) }
+    LaunchedEffect(state.limit) { text = Fmt.minorToInput(state.limit) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        if (it != null) onExport(it)
+        if (it != null) onExportJson(it)
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         pendingImport = it
     }
     val value = Fmt.parseAmountToMinor(text)
 
-    LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = null,
-                    tint = tokens.accentForest,
-                    modifier = Modifier.size(20.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = null,
+                        tint = tokens.accentForest,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Daily limit setting", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
+                }
+                AmountField(
+                    text, if (value == null) "Enter a number greater than 0" else null,
+                    { if (Fmt.isValidAmountInput(it)) text = it },
+                    Modifier.fillMaxWidth(), label = "Base daily limit"
                 )
-                Spacer(Modifier.width(8.dp))
-                Text("Plan settings", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
+                Button(
+                    onClick = { if (value != null) onLimit(value) },
+                    enabled = value != null && value != state.limit,
+                    shape = RoundedCornerShape(4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.accentForest,
+                        contentColor = tokens.accentForestInk
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) { Text("Save daily limit", style = MaterialTheme.typography.labelLarge) }
             }
-            AmountField(
-                text, if (value == null) "Enter a number greater than 0" else null,
-                { if (Fmt.isValidAmountInput(it)) text = it },
-                Modifier.fillMaxWidth(), label = "Base daily limit"
-            )
-            Button(
-                onClick = { if (value != null) onLimit(value) },
-                enabled = value != null && value != limit,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.accentForest,
-                    contentColor = tokens.accentForestInk
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) { Text("Save limit", style = MaterialTheme.typography.labelLarge) }
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { exporter.launch("taka-backup-${LocalDate.now()}.json") },
+        LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Total export & backup", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
+                Text(
+                    text = "All ${state.entries.size} entries and ${state.vault.size} vault item(s) stored locally on this device.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = tokens.inkSecondary
+                )
+                Button(
+                    onClick = onExportAllPdf,
+                    enabled = (state.entries.isNotEmpty() || state.vault.isNotEmpty()) && !state.busy,
                     shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, tokens.border),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = tokens.accentForest,
+                        contentColor = tokens.accentForestInk
+                    ),
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Export JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    if (state.busy) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = tokens.accentForestInk)
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    Text("Export total PDF report", style = MaterialTheme.typography.labelLarge)
                 }
-                OutlinedButton(
-                    onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, tokens.border),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Import JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { exporter.launch("taka-backup-${LocalDate.now()}.json") },
+                        shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, tokens.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Export JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        shape = RoundedCornerShape(4.dp),
+                        border = BorderStroke(1.dp, tokens.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Import JSON", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
                 }
             }
-            Text(
-                text = "Stored locally on this phone. Export a JSON snapshot periodically.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = tokens.inkSecondary
-            )
+        }
+
+        LedgerPanel(background = tokens.surface, borderColor = tokens.negative) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Danger zone", style = MaterialTheme.typography.titleLarge, color = tokens.negative)
+                Text(
+                    text = "Permanently wipe all entries, vault reserves, and reset the daily limit.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.inkSecondary
+                )
+                OutlinedButton(
+                    onClick = onDeleteAll,
+                    enabled = state.entries.isNotEmpty() || state.vault.isNotEmpty(),
+                    shape = RoundedCornerShape(4.dp),
+                    border = BorderStroke(1.dp, tokens.negative),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.negative),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Delete everything", style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
 
@@ -678,7 +875,7 @@ fun SettingsCard(limit: Long, onLimit: (Long) -> Unit, onExport: (Uri) -> Unit, 
             },
             confirmButton = {
                 TextButton(
-                    onClick = { onImport(uri); pendingImport = null },
+                    onClick = { onImportJson(uri); pendingImport = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = tokens.negative),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) { Text("Replace data", style = MaterialTheme.typography.labelLarge) }
