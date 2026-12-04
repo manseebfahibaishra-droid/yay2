@@ -32,6 +32,15 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** Bottom navigation destinations for Taka Planner. */
+enum class AppTab(val label: String) {
+    TODAY("Today"),
+    DEEP_DIVE("Deep dive"),
+    VAULT("Vault"),
+    HISTORY("History"),
+    SETTINGS("Settings")
+}
+
 /** The choices in the "Type" menu. [sign] is only negative for deductions. */
 enum class EntryChoice(val label: String, val type: EntryType, val sign: Int = 1) {
     SPENT("Spent", EntryType.SPEND),
@@ -47,6 +56,7 @@ data class MonthGroup(val month: YearMonth, val spent: Long, val days: List<DayG
 }
 
 data class UiState(
+    val currentTab: AppTab = AppTab.TODAY,
     val today: LocalDate = LocalDate.now(),
     val selectedDate: LocalDate = LocalDate.now(),
     val choice: EntryChoice = EntryChoice.SPENT,
@@ -57,6 +67,8 @@ data class UiState(
     val limit: Long = Planner.DEFAULT_LIMIT_MINOR,
     val entries: List<EntryEntity> = emptyList(),
     val vault: List<VaultEntity> = emptyList(),
+    val todayEntries: List<EntryEntity> = emptyList(),
+    val todaySpent: Long = 0,
     val dayEntries: List<EntryEntity> = emptyList(),
     val daySpent: Long = 0,
     val months: List<MonthGroup> = emptyList(),
@@ -73,6 +85,7 @@ sealed interface UiEvent {
 }
 
 private data class Form(
+    val currentTab: AppTab = AppTab.TODAY,
     val today: LocalDate = LocalDate.now(),
     val selectedDate: LocalDate = LocalDate.now(),
     val choice: EntryChoice = EntryChoice.SPENT,
@@ -94,6 +107,8 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
 
     val uiState: StateFlow<UiState> =
         combine(repo.observeEntries(), repo.observeVault(), repo.observeLimit(), form) { entries, vault, limit, f ->
+            val todayEpoch = f.today.toEpochDay()
+            val todayItems = entries.filter { it.dateEpochDay == todayEpoch }
             val dayItems = entries.filter { it.dateEpochDay == f.selectedDate.toEpochDay() }
             val months = entries
                 .groupBy { YearMonth.from(LocalDate.ofEpochDay(it.dateEpochDay)) }
@@ -110,16 +125,19 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             UiState(
+                currentTab = f.currentTab,
                 today = f.today,
                 selectedDate = f.selectedDate,
                 choice = f.choice,
                 amountText = f.amountText,
                 note = f.note,
                 amountError = f.amountError,
-                plan = Planner.calculate(entries, limit, f.today.toEpochDay()),
+                plan = Planner.calculate(entries, limit, todayEpoch),
                 limit = limit,
                 entries = entries,
                 vault = vault,
+                todayEntries = todayItems,
+                todaySpent = spentMinor(todayItems),
                 dayEntries = dayItems,
                 daySpent = spentMinor(dayItems),
                 months = months,
@@ -132,7 +150,6 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     init {
-        // Keeps "today" correct if the app stays open past midnight.
         viewModelScope.launch {
             while (true) {
                 refresh()
@@ -140,6 +157,8 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun selectTab(tab: AppTab) = form.update { it.copy(currentTab = tab) }
 
     fun refresh() {
         val now = LocalDate.now()
@@ -155,7 +174,6 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
         _events.trySend(UiEvent.Message(text))
     }
 
-    /** Runs a database or file action and reports failures instead of crashing. */
     private fun act(failure: String, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
@@ -189,10 +207,10 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
             form.update { it.copy(amountError = error) }
             return
         }
-        // Clear first, so a double tap cannot add the entry twice.
+        val targetDate = if (f.currentTab == AppTab.TODAY) f.today else f.selectedDate
         form.update { it.copy(amountText = "", note = "", amountError = null) }
         act("Could not add the entry") {
-            repo.add(f.choice.type, minor * f.choice.sign, f.note.trim(), f.selectedDate)
+            repo.add(f.choice.type, minor * f.choice.sign, f.note.trim(), targetDate)
             message("Entry added")
         }
     }
