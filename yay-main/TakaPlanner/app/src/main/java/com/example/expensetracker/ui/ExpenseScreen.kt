@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,20 +72,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -132,40 +133,41 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
     Scaffold(
         containerColor = tokens.canvas,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(tokens.canvas)
-                    .statusBarsPadding()
-            ) {
-                Row(
+            FixedFontScale(1.0f) {
+                Column(
                     modifier = Modifier
-                        .widthIn(max = 720.dp)
                         .fillMaxWidth()
-                        .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
+                        .background(tokens.canvas)
+                        .statusBarsPadding()
                 ) {
-                    Column {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = "Taka planner",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = tokens.ink
+                            color = tokens.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = state.currentTab.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = tokens.accentForest
+                            text = state.today.format(Fmt.dateField),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tokens.inkSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                    Text(
-                        text = state.today.format(Fmt.dateField),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = tokens.inkSecondary
-                    )
+                    HorizontalDivider(thickness = 1.dp, color = tokens.border)
                 }
-                HorizontalDivider(thickness = 1.dp, color = tokens.border)
             }
         },
         bottomBar = {
@@ -188,7 +190,7 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
                     state = state,
                     onChoice = vm::onChoice,
                     onAmount = vm::onAmountChange,
-                    onNote = vm::onNoteChange,
+                    onDateSelected = vm::onDateSelected,
                     onAdd = vm::addEntry,
                     onEdit = { editing = it },
                     onDelete = vm::deleteEntry
@@ -197,7 +199,6 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
                 AppTab.VAULT -> VaultMenuScreen(
                     state = state,
                     onAddItem = vm::addVaultItem,
-                    onMove = vm::moveToVault,
                     onRelease = vm::release,
                     onMarkSpent = vm::markSpent
                 )
@@ -338,49 +339,69 @@ private fun BottomMenuBar(
             Triple(AppTab.SETTINGS, Icons.Outlined.Settings, "Settings")
         )
     }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(thickness = 1.dp, color = tokens.border)
-        NavigationBar(
-            containerColor = tokens.surface,
-            tonalElevation = 0.dp
+    FixedFontScale(1.0f) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(tokens.canvas)
+                .navigationBarsPadding()
         ) {
-            items.forEach { (tab, icon, label) ->
-                val selected = currentTab == tab
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onSelectTab(tab) },
-                    icon = { Icon(imageVector = icon, contentDescription = label) },
-                    label = {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+            HorizontalDivider(thickness = 1.dp, color = tokens.border)
+            NavigationBar(
+                containerColor = tokens.canvas,
+                tonalElevation = 0.dp
+            ) {
+                items.forEach { (tab, icon, label) ->
+                    val selected = currentTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { onSelectTab(tab) },
+                        icon = { Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(22.dp)) },
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = tokens.accentForest,
+                            selectedTextColor = tokens.accentForest,
+                            indicatorColor = tokens.surfaceTint,
+                            unselectedIconColor = tokens.inkSecondary,
+                            unselectedTextColor = tokens.inkSecondary
                         )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = tokens.accentForest,
-                        selectedTextColor = tokens.accentForest,
-                        indicatorColor = tokens.surfaceTint,
-                        unselectedIconColor = tokens.inkSecondary,
-                        unselectedTextColor = tokens.inkSecondary
                     )
-                )
+                }
             }
+            Text(
+                text = "Taka planner by Ishti",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = tokens.inkSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(tokens.canvas)
+                    .padding(bottom = 6.dp)
+            )
         }
     }
 }
 
-// ---------------------------------------------------------------- 1. today menu (add expense + today left & total balance + today's detailed expense)
+// ---------------------------------------------------------------- 1. today menu
+
+private enum class QuickDateOption { TODAY, YESTERDAY, TWO_DAYS_AGO, PICK_CUSTOM }
 
 @Composable
 private fun TodayMenuScreen(
     state: UiState,
     onChoice: (EntryChoice) -> Unit,
     onAmount: (String) -> Unit,
-    onNote: (String) -> Unit,
-    onAdd: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit,
+    onAdd: (String) -> Unit,
     onEdit: (EntryEntity) -> Unit,
     onDelete: (EntryEntity) -> Unit
 ) {
@@ -388,27 +409,33 @@ private fun TodayMenuScreen(
         modifier = Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         item(key = "todayStrip", contentType = "strip") {
-            TodaySummaryStrip(state = state)
+            SectionBlock(title = "OVERVIEW") {
+                TodaySummaryStrip(state = state)
+            }
         }
         item(key = "todayAdd", contentType = "input") {
-            TodayAddCard(
-                state = state,
-                onChoice = onChoice,
-                onAmount = onAmount,
-                onNote = onNote,
-                onAdd = onAdd
-            )
+            SectionBlock(title = "ADD ENTRY") {
+                TodayAddCard(
+                    state = state,
+                    onChoice = onChoice,
+                    onAmount = onAmount,
+                    onDateSelected = onDateSelected,
+                    onAdd = onAdd
+                )
+            }
         }
         item(key = "todayDetail", contentType = "dayDetail") {
-            TodayDetailCard(
-                state = state,
-                onEdit = onEdit,
-                onDelete = onDelete
-            )
+            SectionBlock(title = "DAY LEDGER") {
+                TodayDetailCard(
+                    state = state,
+                    onEdit = onEdit,
+                    onDelete = onDelete
+                )
+            }
         }
     }
 }
@@ -418,34 +445,69 @@ private fun TodayAddCard(
     state: UiState,
     onChoice: (EntryChoice) -> Unit,
     onAmount: (String) -> Unit,
-    onNote: (String) -> Unit,
-    onAdd: () -> Unit
+    onDateSelected: (LocalDate) -> Unit,
+    onAdd: (String) -> Unit
 ) {
     val tokens = LocalLedgerTokens.current
+    // Local state prevents async StateFlow cursor jumping (fixes first-char-to-end bug)
+    var localNote by rememberSaveable { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.formResetTick) {
+        if (state.formResetTick > 0) {
+            localNote = ""
+        }
+    }
+
+    val dateLabel = when (state.selectedDate) {
+        state.today -> "Date: Today (${state.today.format(Fmt.dateField)})"
+        state.today.minusDays(1) -> "Date: Yesterday (${state.selectedDate.format(Fmt.dateField)})"
+        else -> "Date: ${state.selectedDate.format(Fmt.dateField)}"
+    }
 
     LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Add entry for today", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
             ChoiceMenu(
                 label = "Type: ${state.choice.label}",
                 options = EntryChoice.entries.map { it to it.label },
                 onSelect = onChoice
             )
 
+            ChoiceMenu(
+                label = dateLabel,
+                options = listOf(
+                    QuickDateOption.TODAY to "Today (${state.today.format(Fmt.dateField)})",
+                    QuickDateOption.YESTERDAY to "Yesterday (${state.today.minusDays(1).format(Fmt.dateField)})",
+                    QuickDateOption.TWO_DAYS_AGO to "2 days ago (${state.today.minusDays(2).format(Fmt.dateField)})",
+                    QuickDateOption.PICK_CUSTOM to "Pick another date..."
+                ),
+                onSelect = { opt ->
+                    when (opt) {
+                        QuickDateOption.TODAY -> onDateSelected(state.today)
+                        QuickDateOption.YESTERDAY -> onDateSelected(state.today.minusDays(1))
+                        QuickDateOption.TWO_DAYS_AGO -> onDateSelected(state.today.minusDays(2))
+                        QuickDateOption.PICK_CUSTOM -> showDatePicker = true
+                    }
+                }
+            )
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AmountField(state.amountText, state.amountError, onAmount, Modifier.fillMaxWidth())
-                    Text(
-                        text = "Date: ${state.today.format(Fmt.dateField)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.inkSecondary
-                    )
+                    if (state.selectedDate != state.today) {
+                        Text(
+                            text = "Logging for ${state.selectedDate.format(Fmt.dateField)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.accentForest
+                        )
+                    }
                 }
-                Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(116.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "Quick spin",
                         style = MaterialTheme.typography.labelMedium,
-                        color = tokens.inkSecondary
+                        color = tokens.inkSecondary,
+                        maxLines = 1
                     )
                     Spacer(Modifier.size(4.dp))
                     AmountWheel(onPick = { onAmount(it.toString()) })
@@ -453,19 +515,19 @@ private fun TodayAddCard(
             }
 
             OutlinedTextField(
-                value = state.note,
-                onValueChange = onNote,
+                value = localNote,
+                onValueChange = { localNote = it.take(100) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(4.dp),
                 label = { Text("Note", style = MaterialTheme.typography.bodyMedium) },
                 textStyle = MaterialTheme.typography.bodyLarge,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onAdd() })
+                keyboardActions = KeyboardActions(onDone = { onAdd(localNote) })
             )
 
             Button(
-                onClick = onAdd,
+                onClick = { onAdd(localNote) },
                 shape = RoundedCornerShape(4.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = tokens.accentForest,
@@ -477,9 +539,22 @@ private fun TodayAddCard(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Add entry", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = if (state.selectedDate == state.today) "Add entry" else "Add for ${state.selectedDate.format(Fmt.dateField)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
+    }
+
+    if (showDatePicker) {
+        DatePickerHost(
+            initial = state.selectedDate,
+            onPick = { onDateSelected(it) },
+            onDismiss = { showDatePicker = false }
+        )
     }
 }
 
@@ -490,6 +565,9 @@ private fun TodayDetailCard(
     onDelete: (EntryEntity) -> Unit
 ) {
     val tokens = LocalLedgerTokens.current
+    val isToday = state.selectedDate == state.today
+    val shownEntries = if (isToday) state.todayEntries else state.dayEntries
+    val shownSpent = if (isToday) state.todaySpent else state.daySpent
 
     LedgerPanel(
         background = tokens.surfaceTint,
@@ -503,28 +581,33 @@ private fun TodayDetailCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Today's detailed expense",
+                        text = if (isToday) "Today's expenses" else state.selectedDate.format(Fmt.dateField),
                         style = MaterialTheme.typography.titleLarge,
-                        color = tokens.ink
+                        color = tokens.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${state.todayEntries.size} item(s) today",
+                        text = "${shownEntries.size} item(s)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = tokens.inkSecondary
                     )
                 }
-                AdaptiveMoneyText(
-                    text = Fmt.money(state.todaySpent),
-                    color = tokens.ink,
-                    isHero = false
-                )
+                Spacer(Modifier.width(10.dp))
+                Box(modifier = Modifier.widthIn(max = 150.dp), contentAlignment = Alignment.CenterEnd) {
+                    AdaptiveMoneyText(
+                        text = Fmt.money(shownSpent),
+                        color = tokens.ink,
+                        isHero = false
+                    )
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp), color = tokens.border)
 
-            if (state.todayEntries.isEmpty()) {
+            if (shownEntries.isEmpty()) {
                 Text(
-                    text = "No entries recorded for today yet.",
+                    text = if (isToday) "No entries recorded for today yet." else "No entries recorded for this date.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = tokens.inkSecondary,
                     modifier = Modifier
@@ -533,8 +616,8 @@ private fun TodayDetailCard(
                     textAlign = TextAlign.Start
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.todayEntries.forEach { e ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    shownEntries.forEach { e ->
                         LedgerEntryRow(
                             expense = e,
                             limit = state.limit,
@@ -556,8 +639,8 @@ private fun DeepDiveMenuScreen(state: UiState) {
         modifier = Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item(key = "deepStats", contentType = "stats") {
             StatsCard(state = state)
@@ -571,7 +654,6 @@ private fun DeepDiveMenuScreen(state: UiState) {
 private fun VaultMenuScreen(
     state: UiState,
     onAddItem: (String, Long, Boolean) -> Unit,
-    onMove: (Long?, Long) -> Unit,
     onRelease: (Long, Long) -> Unit,
     onMarkSpent: (Long) -> Unit
 ) {
@@ -579,14 +661,13 @@ private fun VaultMenuScreen(
         modifier = Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item(key = "vaultCard", contentType = "vault") {
             VaultCard(
                 state = state,
                 onAddItem = onAddItem,
-                onMove = onMove,
                 onRelease = onRelease,
                 onMarkSpent = onMarkSpent
             )
@@ -594,7 +675,7 @@ private fun VaultMenuScreen(
     }
 }
 
-// ---------------------------------------------------------------- 4. history menu (daily ledger + month exports & records)
+// ---------------------------------------------------------------- 4. history menu
 
 @Composable
 private fun HistoryMenuScreen(
@@ -613,8 +694,8 @@ private fun HistoryMenuScreen(
         modifier = Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "historyHeader", contentType = "header") {
             Column {
@@ -623,10 +704,10 @@ private fun HistoryMenuScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     color = tokens.ink
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "All-time spent: ${Fmt.money(state.totalSpent)}  |  ${state.entries.size} entries",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = tokens.inkSecondary
                 )
             }
@@ -682,8 +763,8 @@ private fun SettingsMenuScreen(
         modifier = Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item(key = "settingsAndExports", contentType = "settings") {
             SettingsAndExportsCard(
@@ -1009,15 +1090,13 @@ private fun DrillHeader(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = totalText,
-            style = MaterialTheme.typography.titleSmall,
-            color = tokens.ink,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.padding(end = 6.dp)
-        )
+        Box(modifier = Modifier.widthIn(max = 130.dp), contentAlignment = Alignment.CenterEnd) {
+            AutoShrinkInlineAmount(
+                text = totalText,
+                color = tokens.ink
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         Icon(
             Icons.Default.ArrowDropDown,
             contentDescription = if (expanded) "Collapse" else "Expand",
