@@ -692,4 +692,3 @@ fun SettingsCard(limit: Long, onLimit: (Long) -> Unit, onExport: (Uri) -> Unit, 
         )
     }
 }
-```[cite: 38]
