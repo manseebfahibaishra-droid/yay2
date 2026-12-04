@@ -62,6 +62,7 @@ data class UiState(
     val choice: EntryChoice = EntryChoice.SPENT,
     val amountText: String = "",
     val note: String = "",
+    val formResetTick: Int = 0,
     val amountError: String? = null,
     val plan: Plan = Plan(),
     val limit: Long = Planner.DEFAULT_LIMIT_MINOR,
@@ -91,6 +92,7 @@ private data class Form(
     val choice: EntryChoice = EntryChoice.SPENT,
     val amountText: String = "",
     val note: String = "",
+    val formResetTick: Int = 0,
     val amountError: String? = null,
     val expandedMonths: Set<YearMonth> = setOf(YearMonth.now()),
     val expandedDays: Set<LocalDate> = emptySet(),
@@ -131,6 +133,7 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
                 choice = f.choice,
                 amountText = f.amountText,
                 note = f.note,
+                formResetTick = f.formResetTick,
                 amountError = f.amountError,
                 plan = Planner.calculate(entries, limit, todayEpoch),
                 limit = limit,
@@ -199,7 +202,7 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun goToToday() = form.update { it.copy(selectedDate = it.today) }
 
-    fun addEntry() {
+    fun addEntry(noteOverride: String? = null) {
         val f = form.value
         val minor = Fmt.parseAmountToMinor(f.amountText)
         if (minor == null) {
@@ -207,11 +210,22 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
             form.update { it.copy(amountError = error) }
             return
         }
-        val targetDate = if (f.currentTab == AppTab.TODAY) f.today else f.selectedDate
-        form.update { it.copy(amountText = "", note = "", amountError = null) }
+        val finalNote = (noteOverride ?: f.note).trim()
+        val targetDate = f.selectedDate
+        form.update {
+            it.copy(
+                amountText = "",
+                note = "",
+                formResetTick = it.formResetTick + 1,
+                amountError = null
+            )
+        }
         act("Could not add the entry") {
-            repo.add(f.choice.type, minor * f.choice.sign, f.note.trim(), targetDate)
-            message("Entry added")
+            repo.add(f.choice.type, minor * f.choice.sign, finalNote, targetDate)
+            message(
+                if (targetDate == f.today) "Entry added"
+                else "Entry added for ${targetDate.format(Fmt.dateField)}"
+            )
         }
     }
 
@@ -231,18 +245,12 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun moveDay(from: LocalDate, to: LocalDate) = act("Could not change the date") {
         val n = repo.moveDay(from, to)
-        message("Moved $n entries to ${to.format(Fmt.dateField)}")
+        message("Moved $n entries to${to.format(Fmt.dateField)}")
     }
 
     // ---- vault ----
     fun addVaultItem(name: String, amountMinor: Long, deduct: Boolean) = act("Could not add the item") {
         repo.addVaultItem(name, amountMinor, deduct, LocalDate.now())
-    }
-
-    fun moveToVault(vaultId: Long?, amountMinor: Long) = act("Could not move the money") {
-        if (amountMinor <= 0) message("There is nothing to move")
-        else if (repo.moveToVault(vaultId, amountMinor, LocalDate.now())) message("Moved to vault")
-        else message("Not enough in main balance")
     }
 
     fun release(vaultId: Long, amountMinor: Long) = act("Could not release the money") {
@@ -259,7 +267,7 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteMonth(month: YearMonth) = act("Could not delete the month") {
         val n = repo.deleteMonth(month)
-        message("Deleted $n entries from ${month.format(Fmt.monthYear)}")
+        message("Deleted $n entries from${month.format(Fmt.monthYear)}")
     }
 
     fun reset() = act("Could not reset") {
