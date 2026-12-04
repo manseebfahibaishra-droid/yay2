@@ -13,6 +13,9 @@ permissions:
 jobs:
   assemble-debug:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: . # Change to e.g. `android` if your project is in a subfolder
 
     steps:
       - name: Checkout repository
@@ -22,11 +25,10 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21" # Match your project's required JDK version
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        # Optional: set `cache-provider: basic` if you prefer the open-source actions/cache wrapper
 
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
