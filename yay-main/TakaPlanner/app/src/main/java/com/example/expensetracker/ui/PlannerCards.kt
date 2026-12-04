@@ -564,7 +564,7 @@ fun VaultCard(
             onDismissRequest = { spending = null },
             shape = RoundedCornerShape(8.dp),
             containerColor = tokens.surface,
-            title = { Text("Mark "${item.name}" as spent?", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Mark \"${item.name}\" as spent?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
                     "This clears ${Fmt.money(item.amountMinor)} from the vault. It cannot be undone.",
@@ -692,3 +692,4 @@ fun SettingsCard(limit: Long, onLimit: (Long) -> Unit, onExport: (Uri) -> Unit, 
         )
     }
 }
+```[cite: 38]
