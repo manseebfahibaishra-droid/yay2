@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensetracker.data.EntryEntity
@@ -67,7 +69,27 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
 
-// ---------------------------------------------------------------- shared architectural panel
+// ---------------------------------------------------------------- section wrapper & shared panel
+
+@Composable
+fun SectionBlock(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    val tokens = LocalLedgerTokens.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FixedFontScale(1.0f) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                color = tokens.inkSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+        }
+        content()
+    }
+}
 
 @Composable
 fun LedgerPanel(
@@ -87,6 +109,10 @@ fun LedgerPanel(
     }
 }
 
+/**
+ * Dynamically shrinks font size until the text fits on a single line without clipping,
+ * even for 100,000+ or 1,000,000+ Taka amounts.
+ */
 @Composable
 fun AdaptiveMoneyText(
     text: String,
@@ -94,26 +120,57 @@ fun AdaptiveMoneyText(
     isHero: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val size = when {
-        isHero && text.length > 12 -> 24.sp
-        isHero && text.length > 9 -> 28.sp
-        isHero -> 34.sp
-        text.length > 11 -> 16.sp
-        text.length > 8 -> 18.sp
-        else -> 21.sp
+    val startSize: TextUnit = if (isHero) 32.sp else 20.sp
+    val minSize: Float = if (isHero) 18f else 12f
+    var fontSize by remember(text, isHero) { mutableStateOf(startSize) }
+
+    FixedFontScale(1.0f) {
+        Text(
+            text = text,
+            fontFamily = LedgerMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            lineHeight = (fontSize.value + 4f).sp,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            onTextLayout = { result ->
+                if (result.didOverflowWidth && fontSize.value > minSize) {
+                    fontSize = (fontSize.value * 0.9f).coerceAtLeast(minSize).sp
+                }
+            },
+            modifier = modifier
+        )
     }
-    Text(
-        text = text,
-        fontFamily = LedgerMono,
-        fontWeight = FontWeight.Bold,
-        fontSize = size,
-        lineHeight = (size.value + 5f).sp,
-        color = color,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Visible,
-        modifier = modifier
-    )
+}
+
+@Composable
+fun AutoShrinkInlineAmount(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    var fontSize by remember(text) { mutableStateOf(14.sp) }
+    FixedFontScale(1.0f) {
+        Text(
+            text = text,
+            fontFamily = LedgerMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            lineHeight = (fontSize.value + 4f).sp,
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            onTextLayout = { result ->
+                if (result.didOverflowWidth && fontSize.value > 10.5f) {
+                    fontSize = (fontSize.value * 0.9f).coerceAtLeast(10.5f).sp
+                }
+            },
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -138,7 +195,7 @@ fun LedgerEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(tokens.surface, RoundedCornerShape(4.dp))
+            .background(tokens.surfaceElevated, RoundedCornerShape(4.dp))
             .border(1.dp, tokens.border, RoundedCornerShape(4.dp))
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -161,20 +218,17 @@ fun LedgerEntryRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = signedText,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (expense.signedMinor < 0) tokens.negative else tokens.positive,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.padding(end = 4.dp)
-        )
-        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Edit, contentDescription = "Edit entry", tint = tokens.ink)
+        Box(modifier = Modifier.widthIn(max = 110.dp), contentAlignment = Alignment.CenterEnd) {
+            AutoShrinkInlineAmount(
+                text = signedText,
+                color = if (expense.signedMinor < 0) tokens.negative else tokens.positive
+            )
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Delete, contentDescription = "Delete entry", tint = tokens.negative)
+        IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Outlined.Edit, contentDescription = "Edit entry", tint = tokens.ink, modifier = Modifier.size(19.dp))
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Outlined.Delete, contentDescription = "Delete entry", tint = tokens.negative, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -189,22 +243,24 @@ fun TodaySummaryStrip(state: UiState) {
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         LedgerPanel(
             modifier = Modifier.weight(1f),
             background = if (over) tokens.warningSurface else tokens.surfaceTint,
             borderColor = if (over) tokens.negative else tokens.accentForest
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(
-                    text = if (over) "Today over by" else "Today left",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (over) tokens.negative else tokens.accentForest,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                FixedFontScale(1.0f) {
+                    Text(
+                        text = if (over) "Today over by" else "Today left",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (over) tokens.negative else tokens.accentForest,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 AdaptiveMoneyText(
                     text = Fmt.money(abs(p.remainingToday)),
                     color = if (over) tokens.negative else tokens.ink,
@@ -217,15 +273,17 @@ fun TodaySummaryStrip(state: UiState) {
             background = if (p.balance < 0) tokens.warningSurface else tokens.surface,
             borderColor = if (p.balance < 0) tokens.negative else tokens.border
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(
-                    text = "Total balance",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+                FixedFontScale(1.0f) {
+                    Text(
+                        text = "Total balance",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 AdaptiveMoneyText(
                     text = Fmt.money(p.balance),
                     color = if (p.balance < 0) tokens.negative else tokens.ink,
@@ -244,27 +302,29 @@ fun StatsCard(state: UiState) {
     val p = state.plan
     val over = p.remainingToday < 0
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         LedgerPanel(
             background = if (over) tokens.warningSurface else tokens.surfaceTint,
             borderColor = if (over) tokens.negative else tokens.accentForest
         ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (over) "Today over by" else "Today left",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (over) tokens.negative else tokens.accentForest
-                    )
-                    Text(
-                        text = "Day ${p.elapsedDays + 1} of ${Fmt.days(max(p.totalDays, 1.0))}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = tokens.inkSecondary
-                    )
+                FixedFontScale(1.0f) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (over) "Today over by" else "Today left",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (over) tokens.negative else tokens.accentForest
+                        )
+                        Text(
+                            text = "Day ${p.elapsedDays + 1} of ${Fmt.days(max(p.totalDays, 1.0))}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.inkSecondary
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 AdaptiveMoneyText(
@@ -283,13 +343,13 @@ fun StatsCard(state: UiState) {
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StatTile(
                 label = "Total balance",
                 value = Fmt.money(p.balance),
                 bad = p.balance < 0,
-                modifier = Modifier.weight(1.35f)
+                modifier = Modifier.weight(1f)
             )
             StatTile(
                 label = "Today limit",
@@ -299,33 +359,36 @@ fun StatsCard(state: UiState) {
             )
         }
 
+        // Full-width tile for From tomorrow so 100,000+/d never clips
+        StatTile(
+            label = "From tomorrow",
+            value = p.fromTomorrow?.let { Fmt.money(it) + "/d" } ?: "n/a",
+            bad = p.fromTomorrow != null && p.fromTomorrow < state.limit,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Dedicated 2-column row so "Days left" and "After today" never get cut off
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StatTile(
-                label = "From tomorrow",
-                value = p.fromTomorrow?.let { Fmt.money(it) + "/d" } ?: "n/a",
-                bad = p.fromTomorrow != null && p.fromTomorrow < state.limit,
-                modifier = Modifier.weight(1.35f)
-            )
             StatTile(
                 label = "Days left",
                 value = Fmt.days(max(p.daysLeft, 0.0)),
                 bad = false,
-                modifier = Modifier.weight(0.82f)
+                modifier = Modifier.weight(1f)
             )
             StatTile(
                 label = "After today",
                 value = Fmt.days(max(p.daysLeft - 1, 0.0)),
                 bad = false,
-                modifier = Modifier.weight(0.83f)
+                modifier = Modifier.weight(1f)
             )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StatTile(
                 label = "Elapsed days",
@@ -368,15 +431,17 @@ private fun StatTile(label: String, value: String, bad: Boolean, modifier: Modif
         background = if (bad) tokens.warningSurface else tokens.surface,
         borderColor = if (bad) tokens.negative else tokens.border
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = tokens.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
+            FixedFontScale(1.0f) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = tokens.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(5.dp))
             AdaptiveMoneyText(
                 text = value,
                 color = if (bad) tokens.negative else tokens.ink,
@@ -420,7 +485,7 @@ fun <T> ChoiceMenu(label: String, options: List<Pair<T, String>>, onSelect: (T) 
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            modifier = Modifier.background(tokens.surface)
+            modifier = Modifier.background(tokens.surfaceElevated)
         ) {
             options.forEach { (value, text) ->
                 DropdownMenuItem(
@@ -439,13 +504,12 @@ fun <T> ChoiceMenu(label: String, options: List<Pair<T, String>>, onSelect: (T) 
     }
 }
 
-// ---------------------------------------------------------------- vault
+// ---------------------------------------------------------------- vault (sweep savings removed)
 
 @Composable
 fun VaultCard(
     state: UiState,
     onAddItem: (String, Long, Boolean) -> Unit,
-    onMove: (Long?, Long) -> Unit,
     onRelease: (Long, Long) -> Unit,
     onMarkSpent: (Long) -> Unit
 ) {
@@ -453,216 +517,161 @@ fun VaultCard(
     var name by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var deduct by rememberSaveable { mutableStateOf(false) }
-    var move by rememberSaveable { mutableStateOf("") }
-    var target by rememberSaveable { mutableStateOf<Long?>(null) }
     var releasing by remember { mutableStateOf<VaultEntity?>(null) }
     var spending by remember { mutableStateOf<VaultEntity?>(null) }
 
-    val selected = if (target == -1L) null else state.vault.find { it.id == target } ?: state.vault.firstOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = tokens.accentForest,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Vault reserves",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = tokens.ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.widthIn(max = 140.dp), contentAlignment = Alignment.CenterEnd) {
+                        AdaptiveMoneyText(
+                            text = Fmt.money(state.vault.sumOf { it.amountMinor }),
+                            color = tokens.accentForest
+                        )
+                    }
+                }
 
-    LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = tokens.accentForest,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Vault reserves",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = tokens.ink,
-                    modifier = Modifier.weight(1f)
-                )
-                AdaptiveMoneyText(
-                    text = Fmt.money(state.vault.sumOf { it.amountMinor }),
-                    color = tokens.accentForest
-                )
-            }
-
-            if (state.vault.isEmpty()) {
-                Text(
-                    text = "No ring-fenced budgets yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = tokens.inkSecondary
-                )
-            } else {
-                state.vault.forEach { v ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(tokens.surfaceElevated, RoundedCornerShape(4.dp))
-                            .border(1.dp, tokens.border, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                if (state.vault.isEmpty()) {
+                    Text(
+                        text = "No ring-fenced budgets yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.inkSecondary
+                    )
+                } else {
+                    state.vault.forEach { v ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(tokens.surfaceElevated, RoundedCornerShape(4.dp))
+                                .border(1.dp, tokens.border, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = v.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = tokens.ink,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = Fmt.money(v.amountMinor),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = tokens.ink,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = { releasing = v },
-                                shape = RoundedCornerShape(4.dp),
-                                border = BorderStroke(1.dp, tokens.border),
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Release", style = MaterialTheme.typography.labelLarge, color = tokens.ink)
+                                Text(
+                                    text = v.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tokens.ink,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Box(modifier = Modifier.widthIn(max = 120.dp), contentAlignment = Alignment.CenterEnd) {
+                                    AutoShrinkInlineAmount(
+                                        text = Fmt.money(v.amountMinor),
+                                        color = tokens.ink
+                                    )
+                                }
                             }
-                            TextButton(
-                                onClick = { spending = v },
-                                shape = RoundedCornerShape(4.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                            ) {
-                                Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = tokens.negative)
-                                Spacer(Modifier.width(4.dp))
-                                Text("Mark spent", style = MaterialTheme.typography.labelLarge, color = tokens.negative)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = { releasing = v },
+                                    shape = RoundedCornerShape(4.dp),
+                                    border = BorderStroke(1.dp, tokens.border),
+                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                ) {
+                                    Text("Release", style = MaterialTheme.typography.labelLarge, color = tokens.ink)
+                                }
+                                TextButton(
+                                    onClick = { spending = v },
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = tokens.negative)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Mark spent", style = MaterialTheme.typography.labelLarge, color = tokens.negative)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
 
-            HorizontalDivider(color = tokens.border)
-
-            Text(
-                text = "Create reserve",
-                style = MaterialTheme.typography.titleMedium,
-                color = tokens.ink
-            )
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(60) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(4.dp),
-                label = { Text("Item name", style = MaterialTheme.typography.bodyMedium) },
-                textStyle = MaterialTheme.typography.bodyLarge,
-                singleLine = true
-            )
-            AmountField(amount, null, { if (Fmt.isValidAmountInput(it)) amount = it }, Modifier.fillMaxWidth())
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable { deduct = !deduct },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Checkbox(
-                    checked = deduct,
-                    onCheckedChange = { deduct = it },
-                    colors = CheckboxDefaults.colors(checkedColor = tokens.accentForest)
-                )
-                Spacer(Modifier.width(4.dp))
+        LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Deduct from main balance",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Create reserve",
+                    style = MaterialTheme.typography.titleMedium,
                     color = tokens.ink
                 )
-            }
-            Text(
-                text = "Leave unticked if this money is already separate from main.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = tokens.inkSecondary
-            )
-            val newAmount = Fmt.parseAmountToMinor(amount)
-            Button(
-                onClick = {
-                    if (newAmount != null) {
-                        onAddItem(name.trim(), newAmount, deduct)
-                        name = ""; amount = ""; deduct = false
-                    }
-                },
-                enabled = name.isNotBlank() && newAmount != null,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.accentForest,
-                    contentColor = tokens.accentForestInk
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) {
-                Text("Add item", style = MaterialTheme.typography.labelLarge)
-            }
-
-            HorizontalDivider(color = tokens.border)
-
-            Text(
-                text = "Sweep savings",
-                style = MaterialTheme.typography.titleMedium,
-                color = tokens.ink
-            )
-            ChoiceMenu<Long>(
-                label = "Target: ${selected?.name ?: "New savings item"}",
-                options = state.vault.map { it.id to it.name } + (-1L to "New savings item"),
-                onSelect = { target = it }
-            )
-            AmountField(
-                move, null, { if (Fmt.isValidAmountInput(it)) move = it },
-                Modifier.fillMaxWidth(), label = "Savings to move"
-            )
-            val moveAmount = Fmt.parseAmountToMinor(move)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(60) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(4.dp),
+                    label = { Text("Item name", style = MaterialTheme.typography.bodyMedium) },
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    singleLine = true
+                )
+                AmountField(amount, null, { if (Fmt.isValidAmountInput(it)) amount = it }, Modifier.fillMaxWidth())
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clickable { deduct = !deduct },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = deduct,
+                        onCheckedChange = { deduct = it },
+                        colors = CheckboxDefaults.colors(checkedColor = tokens.accentForest)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Deduct from main balance",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = tokens.ink
+                    )
+                }
+                Text(
+                    text = "Leave unticked if this money is already separate from main.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.inkSecondary
+                )
+                val newAmount = Fmt.parseAmountToMinor(amount)
                 Button(
-                    onClick = { if (moveAmount != null) { onMove(selected?.id, moveAmount); move = "" } },
-                    enabled = moveAmount != null,
+                    onClick = {
+                        if (newAmount != null) {
+                            onAddItem(name.trim(), newAmount, deduct)
+                            name = ""; amount = ""; deduct = false
+                        }
+                    },
+                    enabled = name.isNotBlank() && newAmount != null,
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = tokens.accentForest,
                         contentColor = tokens.accentForestInk
                     ),
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Move", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text("Add item", style = MaterialTheme.typography.labelLarge)
                 }
-                OutlinedButton(
-                    onClick = { onMove(selected?.id, state.plan.surplus) },
-                    enabled = state.plan.surplus > 0,
-                    shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, if (state.plan.surplus > 0) tokens.accentForest else tokens.border),
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text(
-                        text = "Move surplus",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-            if (state.plan.surplus > 0) {
-                Text(
-                    text = "Surplus above ${Fmt.money(state.limit)}/day pace: ${Fmt.money(state.plan.surplus)}. Moving it keeps days unchanged.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.inkSecondary
-                )
             }
         }
     }
@@ -752,7 +761,7 @@ fun SettingsAndExportsCard(
     }
     val value = Fmt.parseAmountToMinor(text)
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
