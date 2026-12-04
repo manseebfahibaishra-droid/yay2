@@ -1,6 +1,5 @@
 package com.example.expensetracker.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -11,10 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expensetracker.R
@@ -48,38 +49,39 @@ data class LedgerTokens(
 )
 
 val LightLedgerTokens = LedgerTokens(
-    canvas = Color(0xFFF6F4EE),          // Warm archival paper
-    surface = Color(0xFFFFFDF9),         // Crisp ivory card surface
-    surfaceElevated = Color(0xFFEFECE2), // Subtle warm stone shift
-    surfaceTint = Color(0xFFE2ECE6),     // Muted botanical sage wash
-    ink = Color(0xFF161917),             // Deep charcoal ink (WCAG AAA)
-    inkSecondary = Color(0xFF474E4A),    // High-contrast slate (> 7:1 on paper)
-    border = Color(0xFFC8C3B6),          // Hard 1dp architectural hairline
-    borderStrong = Color(0xFF161917),    // High-contrast structural rule
-    accentForest = Color(0xFF184E3E),    // Deep forest green
-    accentForestInk = Color(0xFFF6F4EE), // Paper ink on forest
-    positive = Color(0xFF185E45),        // Deep emerald ledger gain
-    negative = Color(0xFFB33225),        // Terracotta brick debit
-    warningSurface = Color(0xFFFBEAE7)   // Soft terracotta tint
+    canvas = Color(0xFFF6F4EE),
+    surface = Color(0xFFFFFDF9),
+    surfaceElevated = Color(0xFFEFECE2),
+    surfaceTint = Color(0xFFE2ECE6),
+    ink = Color(0xFF161917),
+    inkSecondary = Color(0xFF474E4A),
+    border = Color(0xFFC8C3B6),
+    borderStrong = Color(0xFF161917),
+    accentForest = Color(0xFF184E3E),
+    accentForestInk = Color(0xFFF6F4EE),
+    positive = Color(0xFF185E45),
+    negative = Color(0xFFB33225),
+    warningSurface = Color(0xFFFBEAE7)
 )
 
+// Pure AMOLED Black theme with crisp section separation
 val DarkLedgerTokens = LedgerTokens(
-    canvas = Color(0xFF121413),          // Deep obsidian slate
-    surface = Color(0xFF1A1D1B),         // Elevated charcoal surface
-    surfaceElevated = Color(0xFF232724), // Secondary stone surface
-    surfaceTint = Color(0xFF192B24),     // Deep pine wash
-    ink = Color(0xFFF2EFE7),             // Warm bone ink (95%+ contrast)
-    inkSecondary = Color(0xFFC4C0B5),    // >80% opacity warm stone
-    border = Color(0xFF393E3B),          // Hard 1dp structural hairline
-    borderStrong = Color(0xFFD5D0C3),    // Crisp rule
+    canvas = Color(0xFF000000),          // Pure AMOLED black
+    surface = Color(0xFF0E0E0E),         // Distinct elevated dark card
+    surfaceElevated = Color(0xFF171717), // Secondary nested surface
+    surfaceTint = Color(0xFF091A14),     // Deep AMOLED emerald tint
+    ink = Color(0xFFF5F3EC),             // High-contrast warm white
+    inkSecondary = Color(0xFFB5B2A8),    // Muted warm gray
+    border = Color(0xFF2B2F2D),          // Crisp 1dp section border
+    borderStrong = Color(0xFF4D5450),    // Stronger active border
     accentForest = Color(0xFF6BC4A6),    // Luminous sage mint
-    accentForestInk = Color(0xFF0E1F19), // Deep forest ink
-    positive = Color(0xFF6BC4A6),        // Sage emerald gain
-    negative = Color(0xFFF27D70),        // Warm coral terracotta debit
-    warningSurface = Color(0xFF331C19)   // Deep terracotta wash
+    accentForestInk = Color(0xFF05140E), // Deep ink on accent
+    positive = Color(0xFF6BC4A6),        // Gain green
+    negative = Color(0xFFF27D70),        // Debit coral
+    warningSurface = Color(0xFF24100E)   // Deep AMOLED warning tint
 )
 
-val LocalLedgerTokens = staticCompositionLocalOf { LightLedgerTokens }
+val LocalLedgerTokens = staticCompositionLocalOf { DarkLedgerTokens }
 
 private val LightColors = lightColorScheme(
     primary = LightLedgerTokens.accentForest,
@@ -131,70 +133,70 @@ val LedgerTypography = Typography(
     displayMedium = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
         letterSpacing = (-0.5).sp
     ),
     displaySmall = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         letterSpacing = (-0.5).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp
+        fontSize = 24.sp,
+        lineHeight = 30.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = EditorialSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp
+        fontSize = 21.sp,
+        lineHeight = 26.sp
     ),
     titleLarge = TextStyle(
         fontFamily = EditorialSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
+        fontSize = 19.sp,
+        lineHeight = 24.sp
     ),
     titleMedium = TextStyle(
         fontFamily = EditorialSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
+        fontSize = 17.sp,
+        lineHeight = 22.sp
     ),
     titleSmall = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Bold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp
+        fontSize = 14.sp,
+        lineHeight = 19.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = EditorialSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 23.sp
-    ),
-    bodyMedium = TextStyle(
         fontFamily = EditorialSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 21.sp
     ),
+    bodyMedium = TextStyle(
+        fontFamily = EditorialSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 19.sp
+    ),
     bodySmall = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp
     ),
     labelLarge = TextStyle(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 19.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
     labelMedium = TextStyle(
         fontFamily = LedgerMono,
@@ -206,11 +208,10 @@ val LedgerTypography = Typography(
         fontFamily = LedgerMono,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 15.sp
+        lineHeight = 14.sp
     )
 )
 
-// Architectural sharp shapes: 4dp for buttons/inputs, 8dp max for cards
 val LedgerShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(4.dp),
@@ -219,14 +220,39 @@ val LedgerShapes = Shapes(
     extraLarge = RoundedCornerShape(8.dp)
 )
 
+/**
+ * Locks fontScale for UI chrome (headers, bottom nav, stat tiles) so large system fonts never clip text.
+ */
+@Composable
+fun FixedFontScale(maxScale: Float = 1.0f, content: @Composable () -> Unit) {
+    val current = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = current.density,
+            fontScale = current.fontScale.coerceAtMost(maxScale)
+        ),
+        content = content
+    )
+}
+
 @Composable
 fun ExpenseTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true, // Pure AMOLED black by default
     content: @Composable () -> Unit
 ) {
     val tokens = if (darkTheme) DarkLedgerTokens else LightLedgerTokens
     val scheme = if (darkTheme) DarkColors else LightColors
-    CompositionLocalProvider(LocalLedgerTokens provides tokens) {
+    val currentDensity = LocalDensity.current
+    // Cap global fontScale at 1.08f so large system fonts remain readable without breaking layouts
+    val cappedDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.08f)
+    )
+
+    CompositionLocalProvider(
+        LocalLedgerTokens provides tokens,
+        LocalDensity provides cappedDensity
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = LedgerTypography,
