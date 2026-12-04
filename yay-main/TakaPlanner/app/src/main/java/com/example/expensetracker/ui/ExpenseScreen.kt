@@ -7,11 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,22 +36,26 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -72,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -88,8 +92,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.expensetracker.data.EntryEntity
 import com.example.expensetracker.data.localDate
 import com.example.expensetracker.planner.Planner
-import com.example.expensetracker.planner.dayEffect
-import com.example.expensetracker.planner.signedMinor
 import com.example.expensetracker.util.Fmt
 import java.time.Instant
 import java.time.LocalDate
@@ -145,11 +147,18 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    Text(
-                        text = "Taka planner",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = tokens.ink
-                    )
+                    Column {
+                        Text(
+                            text = "Taka planner",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = tokens.ink
+                        )
+                        Text(
+                            text = state.currentTab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.accentForest
+                        )
+                    }
                     Text(
                         text = state.today.format(Fmt.dateField),
                         style = MaterialTheme.typography.labelLarge,
@@ -158,6 +167,12 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
                 }
                 HorizontalDivider(thickness = 1.dp, color = tokens.border)
             }
+        },
+        bottomBar = {
+            BottomMenuBar(
+                currentTab = state.currentTab,
+                onSelectTab = vm::selectTab
+            )
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { inner ->
@@ -168,109 +183,42 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
                 .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .widthIn(max = 720.dp)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                item(key = "stats", contentType = "stats") {
-                    StatsCard(state)
-                }
-                item(key = "input", contentType = "input") {
-                    InputCard(
-                        state = state,
-                        onChoice = vm::onChoice,
-                        onAmount = vm::onAmountChange,
-                        onNote = vm::onNoteChange,
-                        onDate = vm::onDateSelected,
-                        onAdd = vm::addEntry
-                    )
-                }
-                item(key = "day", contentType = "day") {
-                    DayCard(
-                        state = state,
-                        onToday = vm::goToToday,
-                        onEdit = { editing = it },
-                        onDelete = vm::deleteEntry
-                    )
-                }
-                item(key = "vault", contentType = "vault") {
-                    VaultCard(
-                        state = state,
-                        onAddItem = vm::addVaultItem,
-                        onMove = vm::moveToVault,
-                        onRelease = vm::release,
-                        onMarkSpent = vm::markSpent
-                    )
-                }
-                item(key = "monthsHeader", contentType = "header") {
-                    Column(Modifier.padding(top = 4.dp)) {
-                        Text(
-                            text = "Daily ledger",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = tokens.ink
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "All-time spent: ${Fmt.money(state.totalSpent)}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = tokens.inkSecondary
-                        )
-                    }
-                }
-                if (state.months.isEmpty()) {
-                    item(key = "monthsEmpty", contentType = "empty") {
-                        LedgerPanel(background = tokens.surfaceElevated, borderColor = tokens.border) {
-                            Text(
-                                text = "Nothing recorded yet. Add the money your parents sent above.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = tokens.inkSecondary,
-                                modifier = Modifier.padding(18.dp)
-                            )
-                        }
-                    }
-                }
-                items(
-                    items = state.months,
-                    key = { it.month.toString() },
-                    contentType = { "month" }
-                ) { month ->
-                    MonthCard(
-                        month = month,
-                        limit = state.limit,
-                        today = state.today,
-                        expandedMonth = month.month in state.expandedMonths,
-                        expandedDays = state.expandedDays,
-                        exporting = state.busy,
-                        onToggleMonth = { vm.toggleMonth(month.month) },
-                        onToggleDay = vm::toggleDay,
-                        onMoveDay = { dayToMove = it },
-                        onEdit = { editing = it },
-                        onDelete = vm::deleteEntry,
-                        onExport = { vm.exportMonth(month.month) },
-                        onDeleteMonth = { monthToDelete = month }
-                    )
-                }
-                item(key = "data", contentType = "data") {
-                    DataCard(
-                        state = state,
-                        onExportAll = vm::exportAll,
-                        onDeleteAll = { confirmDeleteAll = true }
-                    )
-                }
-                item(key = "settings", contentType = "settings") {
-                    SettingsCard(
-                        limit = state.limit,
-                        onLimit = vm::setLimit,
-                        onExport = vm::exportBackup,
-                        onImport = vm::importBackup
-                    )
-                }
-                item(key = "bottomSpacer", contentType = "spacer") {
-                    Spacer(Modifier.height(24.dp))
-                }
+            when (state.currentTab) {
+                AppTab.TODAY -> TodayMenuScreen(
+                    state = state,
+                    onChoice = vm::onChoice,
+                    onAmount = vm::onAmountChange,
+                    onNote = vm::onNoteChange,
+                    onAdd = vm::addEntry,
+                    onEdit = { editing = it },
+                    onDelete = vm::deleteEntry
+                )
+                AppTab.DEEP_DIVE -> DeepDiveMenuScreen(state = state)
+                AppTab.VAULT -> VaultMenuScreen(
+                    state = state,
+                    onAddItem = vm::addVaultItem,
+                    onMove = vm::moveToVault,
+                    onRelease = vm::release,
+                    onMarkSpent = vm::markSpent
+                )
+                AppTab.HISTORY -> HistoryMenuScreen(
+                    state = state,
+                    onToggleMonth = vm::toggleMonth,
+                    onToggleDay = vm::toggleDay,
+                    onMoveDay = { dayToMove = it },
+                    onEdit = { editing = it },
+                    onDelete = vm::deleteEntry,
+                    onExportMonth = vm::exportMonth,
+                    onDeleteMonth = { monthToDelete = it }
+                )
+                AppTab.SETTINGS -> SettingsMenuScreen(
+                    state = state,
+                    onLimit = vm::setLimit,
+                    onExportJson = vm::exportBackup,
+                    onImportJson = vm::importBackup,
+                    onExportAllPdf = vm::exportAll,
+                    onDeleteAll = { confirmDeleteAll = true }
+                )
             }
         }
     }
@@ -375,23 +323,109 @@ fun ExpenseApp(vm: ExpenseViewModel = viewModel()) {
     }
 }
 
-// ---------------------------------------------------------------- input
+@Composable
+private fun BottomMenuBar(
+    currentTab: AppTab,
+    onSelectTab: (AppTab) -> Unit
+) {
+    val tokens = LocalLedgerTokens.current
+    val items = remember {
+        listOf(
+            Triple(AppTab.TODAY, Icons.Outlined.Today, "Today"),
+            Triple(AppTab.DEEP_DIVE, Icons.Outlined.Analytics, "Deep dive"),
+            Triple(AppTab.VAULT, Icons.Outlined.Lock, "Vault"),
+            Triple(AppTab.HISTORY, Icons.AutoMirrored.Outlined.ReceiptLong, "History"),
+            Triple(AppTab.SETTINGS, Icons.Outlined.Settings, "Settings")
+        )
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = tokens.border)
+        NavigationBar(
+            containerColor = tokens.surface,
+            tonalElevation = 0.dp
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val selected = currentTab == tab
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onSelectTab(tab) },
+                    icon = { Icon(imageVector = icon, contentDescription = label) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = tokens.accentForest,
+                        selectedTextColor = tokens.accentForest,
+                        indicatorColor = tokens.surfaceTint,
+                        unselectedIconColor = tokens.inkSecondary,
+                        unselectedTextColor = tokens.inkSecondary
+                    )
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 1. today menu (add expense + today left & total balance + today's detailed expense)
 
 @Composable
-private fun InputCard(
+private fun TodayMenuScreen(
     state: UiState,
     onChoice: (EntryChoice) -> Unit,
     onAmount: (String) -> Unit,
     onNote: (String) -> Unit,
-    onDate: (LocalDate) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (EntryEntity) -> Unit,
+    onDelete: (EntryEntity) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item(key = "todayStrip", contentType = "strip") {
+            TodaySummaryStrip(state = state)
+        }
+        item(key = "todayAdd", contentType = "input") {
+            TodayAddCard(
+                state = state,
+                onChoice = onChoice,
+                onAmount = onAmount,
+                onNote = onNote,
+                onAdd = onAdd
+            )
+        }
+        item(key = "todayDetail", contentType = "dayDetail") {
+            TodayDetailCard(
+                state = state,
+                onEdit = onEdit,
+                onDelete = onDelete
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodayAddCard(
+    state: UiState,
+    onChoice: (EntryChoice) -> Unit,
+    onAmount: (String) -> Unit,
+    onNote: (String) -> Unit,
     onAdd: () -> Unit
 ) {
     val tokens = LocalLedgerTokens.current
-    var showPicker by remember { mutableStateOf(false) }
 
     LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Log transaction", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
+            Text("Add entry for today", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
             ChoiceMenu(
                 label = "Type: ${state.choice.label}",
                 options = EntryChoice.entries.map { it to it.label },
@@ -399,9 +433,13 @@ private fun InputCard(
             )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AmountField(state.amountText, state.amountError, onAmount, Modifier.fillMaxWidth())
-                    DateField(state.selectedDate, { showPicker = true }, Modifier.fillMaxWidth())
+                    Text(
+                        text = "Date: ${state.today.format(Fmt.dateField)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.inkSecondary
+                    )
                 }
                 Column(Modifier.width(120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -443,15 +481,224 @@ private fun InputCard(
             }
         }
     }
+}
 
-    if (showPicker) {
-        DatePickerHost(
-            initial = state.selectedDate,
-            onPick = onDate,
-            onDismiss = { showPicker = false }
-        )
+@Composable
+private fun TodayDetailCard(
+    state: UiState,
+    onEdit: (EntryEntity) -> Unit,
+    onDelete: (EntryEntity) -> Unit
+) {
+    val tokens = LocalLedgerTokens.current
+
+    LedgerPanel(
+        background = tokens.surfaceTint,
+        borderColor = tokens.accentForest
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Today's detailed expense",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = tokens.ink
+                    )
+                    Text(
+                        text = "${state.todayEntries.size} item(s) today",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.inkSecondary
+                    )
+                }
+                AdaptiveMoneyText(
+                    text = Fmt.money(state.todaySpent),
+                    color = tokens.ink,
+                    isHero = false
+                )
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = tokens.border)
+
+            if (state.todayEntries.isEmpty()) {
+                Text(
+                    text = "No entries recorded for today yet.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = tokens.inkSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    textAlign = TextAlign.Start
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.todayEntries.forEach { e ->
+                        LedgerEntryRow(
+                            expense = e,
+                            limit = state.limit,
+                            onEdit = { onEdit(e) },
+                            onDelete = { onDelete(e) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
+
+// ---------------------------------------------------------------- 2. deep dive menu
+
+@Composable
+private fun DeepDiveMenuScreen(state: UiState) {
+    LazyColumn(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item(key = "deepStats", contentType = "stats") {
+            StatsCard(state = state)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 3. vault menu
+
+@Composable
+private fun VaultMenuScreen(
+    state: UiState,
+    onAddItem: (String, Long, Boolean) -> Unit,
+    onMove: (Long?, Long) -> Unit,
+    onRelease: (Long, Long) -> Unit,
+    onMarkSpent: (Long) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item(key = "vaultCard", contentType = "vault") {
+            VaultCard(
+                state = state,
+                onAddItem = onAddItem,
+                onMove = onMove,
+                onRelease = onRelease,
+                onMarkSpent = onMarkSpent
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 4. history menu (daily ledger + month exports & records)
+
+@Composable
+private fun HistoryMenuScreen(
+    state: UiState,
+    onToggleMonth: (YearMonth) -> Unit,
+    onToggleDay: (LocalDate) -> Unit,
+    onMoveDay: (LocalDate) -> Unit,
+    onEdit: (EntryEntity) -> Unit,
+    onDelete: (EntryEntity) -> Unit,
+    onExportMonth: (YearMonth) -> Unit,
+    onDeleteMonth: (MonthGroup) -> Unit
+) {
+    val tokens = LocalLedgerTokens.current
+
+    LazyColumn(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(key = "historyHeader", contentType = "header") {
+            Column {
+                Text(
+                    text = "Daily ledger & monthly records",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = tokens.ink
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "All-time spent: ${Fmt.money(state.totalSpent)}  |  ${state.entries.size} entries",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = tokens.inkSecondary
+                )
+            }
+        }
+        if (state.months.isEmpty()) {
+            item(key = "historyEmpty", contentType = "empty") {
+                LedgerPanel(background = tokens.surfaceElevated, borderColor = tokens.border) {
+                    Text(
+                        text = "No historical entries recorded yet.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = tokens.inkSecondary,
+                        modifier = Modifier.padding(18.dp)
+                    )
+                }
+            }
+        }
+        items(
+            items = state.months,
+            key = { it.month.toString() },
+            contentType = { "month" }
+        ) { month ->
+            MonthCard(
+                month = month,
+                limit = state.limit,
+                today = state.today,
+                expandedMonth = month.month in state.expandedMonths,
+                expandedDays = state.expandedDays,
+                exporting = state.busy,
+                onToggleMonth = { onToggleMonth(month.month) },
+                onToggleDay = onToggleDay,
+                onMoveDay = onMoveDay,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onExport = { onExportMonth(month.month) },
+                onDeleteMonth = { onDeleteMonth(month) }
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 5. settings & exports menu
+
+@Composable
+private fun SettingsMenuScreen(
+    state: UiState,
+    onLimit: (Long) -> Unit,
+    onExportJson: (Uri) -> Unit,
+    onImportJson: (Uri) -> Unit,
+    onExportAllPdf: () -> Unit,
+    onDeleteAll: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item(key = "settingsAndExports", contentType = "settings") {
+            SettingsAndExportsCard(
+                state = state,
+                onLimit = onLimit,
+                onExportJson = onExportJson,
+                onImportJson = onImportJson,
+                onExportAllPdf = onExportAllPdf,
+                onDeleteAll = onDeleteAll
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- reusable inputs, dialogs & month drill-down
 
 @Composable
 fun AmountField(
@@ -531,8 +778,6 @@ private fun DatePickerHost(
 
 private fun LocalDate.toUtcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 private fun Long.toUtcDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-
-// ---------------------------------------------------------------- edit
 
 @Composable
 private fun EditDialog(
@@ -623,151 +868,6 @@ private fun EditDialog(
     }
 }
 
-// ---------------------------------------------------------------- day
-
-@Composable
-private fun DayCard(
-    state: UiState,
-    onToday: () -> Unit,
-    onEdit: (EntryEntity) -> Unit,
-    onDelete: (EntryEntity) -> Unit
-) {
-    val tokens = LocalLedgerTokens.current
-    val isToday = state.selectedDate == state.today
-
-    LedgerPanel(
-        background = tokens.surfaceTint,
-        borderColor = tokens.accentForest
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (isToday) "Today's entries" else "Selected date",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = tokens.ink
-                    )
-                    Text(
-                        text = state.selectedDate.format(Fmt.dateField),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.inkSecondary
-                    )
-                }
-                if (!isToday) {
-                    OutlinedButton(
-                        onClick = onToday,
-                        shape = RoundedCornerShape(4.dp),
-                        border = BorderStroke(1.dp, tokens.accentForest),
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    ) {
-                        Text("Back to today", style = MaterialTheme.typography.labelLarge, color = tokens.accentForest)
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Spent this day",
-                style = MaterialTheme.typography.labelMedium,
-                color = tokens.inkSecondary
-            )
-            AdaptiveMoneyText(
-                text = Fmt.money(state.daySpent),
-                color = tokens.ink,
-                isHero = false
-            )
-            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = tokens.border)
-
-            if (state.dayEntries.isEmpty()) {
-                Text(
-                    text = "No entries for this day yet.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = tokens.inkSecondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    textAlign = TextAlign.Start
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.dayEntries.forEach { e ->
-                        EntryRow(
-                            expense = e,
-                            limit = state.limit,
-                            onEdit = { onEdit(e) },
-                            onDelete = { onDelete(e) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EntryRow(
-    expense: EntryEntity,
-    limit: Long,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val tokens = LocalLedgerTokens.current
-    val effect = remember(expense.id, expense.amountMinor, expense.type, limit) {
-        expense.dayEffect(limit)
-    }
-    val details = remember(expense.type, effect) {
-        listOfNotNull(
-            expense.type.label,
-            if (effect != 0.0) (if (effect > 0) "+" else "") + Fmt.days(effect) + "d" else null
-        ).joinToString(" | ")
-    }
-    val signedText = remember(expense.signedMinor) { Fmt.signed(expense.signedMinor) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(tokens.surface, RoundedCornerShape(4.dp))
-            .border(1.dp, tokens.border, RoundedCornerShape(4.dp))
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = expense.note.ifBlank { expense.type.label },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = details,
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = signedText,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (expense.signedMinor < 0) tokens.negative else tokens.positive,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.padding(end = 4.dp)
-        )
-        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Edit, contentDescription = "Edit entry", tint = tokens.ink)
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.Delete, contentDescription = "Delete entry", tint = tokens.negative)
-        }
-    }
-}
-
-// ---------------------------------------------------------------- drill-down (smooth, zero layout-jank)
-
 @Composable
 private fun MonthCard(
     month: MonthGroup,
@@ -853,7 +953,7 @@ private fun MonthCard(
                                     Text("Change date", style = MaterialTheme.typography.labelLarge, color = tokens.ink)
                                 }
                                 day.items.forEach { e ->
-                                    EntryRow(
+                                    LedgerEntryRow(
                                         expense = e,
                                         limit = limit,
                                         onEdit = { onEdit(e) },
@@ -926,55 +1026,6 @@ private fun DrillHeader(
         )
     }
 }
-
-// ---------------------------------------------------------------- data
-
-@Composable
-private fun DataCard(state: UiState, onExportAll: () -> Unit, onDeleteAll: () -> Unit) {
-    val tokens = LocalLedgerTokens.current
-    LedgerPanel(background = tokens.surface, borderColor = tokens.border) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Reports and data", style = MaterialTheme.typography.titleLarge, color = tokens.ink)
-            Text(
-                text = "All ${state.entries.size} entries remain on this device until deleted. Open any month above to export or delete it individually.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = tokens.inkSecondary
-            )
-            Button(
-                onClick = onExportAll,
-                enabled = (state.entries.isNotEmpty() || state.vault.isNotEmpty()) && !state.busy,
-                shape = RoundedCornerShape(4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = tokens.accentForest,
-                    contentColor = tokens.accentForestInk
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) {
-                if (state.busy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = tokens.accentForestInk)
-                    Spacer(Modifier.size(8.dp))
-                }
-                Text("Download all (PDF)", style = MaterialTheme.typography.labelLarge)
-            }
-            OutlinedButton(
-                onClick = onDeleteAll,
-                enabled = state.entries.isNotEmpty() || state.vault.isNotEmpty(),
-                shape = RoundedCornerShape(4.dp),
-                border = BorderStroke(1.dp, tokens.negative),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.negative),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-            ) {
-                Text("Delete everything", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- intents
 
 private fun openPdf(context: Context, uri: Uri) {
     val intent = Intent(Intent.ACTION_VIEW)
